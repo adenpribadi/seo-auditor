@@ -56,24 +56,25 @@ Pastikan sistem Anda memiliki:
 ### **1\. Kloning Repositori**
 
 Jika Anda belum mengloning repositori ini, gunakan perintah berikut:
-
+```bash
 git clone https://github.com/adenpribadi/seo-auditor  
 cd seo-auditor
+```
 
 ### **2\. Instalasi Dependensi**
 
 Di dalam direktori proyek, instal semua paket yang diperlukan:
-
+```bash
 npm install
-
+```
 *(Paket yang diinstal meliputi express, lighthouse, puppeteer, axios, cheerio, **serpapi**, dll.)*
 
 ### **2.5. Konfigurasi Lingkungan (untuk SerpAPI)**
 
 Buat file baru bernama **.env** di direktori *root* seo-auditor/ dan tambahkan kunci API Anda:
-
-SERP\_API\_KEY="KEY\_ANDA\_DI\_SINI"
-
+```bash
+SERP_API_KEY="KEY_ANDA_DI_SINI"
+```
 ### **3\. Struktur Proyek (Diperbarui)**
 
 Struktur inti proyek Anda seharusnya terlihat seperti ini:
@@ -91,9 +92,9 @@ seo-auditor/
 ## **▶️ Cara Menjalankan**
 
 Luncurkan aplikasi server menggunakan Node.js:
-
+```bash
 node server.js
-
+```
 Server akan mulai berjalan, biasanya di port 3000:
 
 🚀 Server listening on http://localhost:3000
