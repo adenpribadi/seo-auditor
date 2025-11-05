@@ -51,6 +51,9 @@ app.get("/audit", async (req, res) => {
         desktop: desktopWebPath,
         mobile: mobileWebPath,
       },
+      serpRank: result.serpRank || null,
+      keywords: result.keywords || [],
+      security: result.security || {},
     });
   } catch (err) {
     console.error("❌ Audit error:", err);

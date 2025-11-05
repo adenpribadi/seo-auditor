@@ -6,6 +6,8 @@ import puppeteer from "puppeteer";
 import { v4 as uuidv4 } from "uuid";
 import fs from "fs/promises";
 import path from "path";
+import xml2js from "xml2js"; // 🆕 Sitemap/SERP helper
+import "dotenv/config";
 
 // 🚀 Jalankan Chrome secara efisien
 async function launchChrome() {
@@ -137,7 +139,93 @@ function extractCategoryDetails(lhr, categoryKey) {
     }));
 }
 
+//
+// 🆕 SERP Rank Checker (Google Results)
+//
+async function getSerpRank(domain, query) {
+  try {
+    console.log(`🔎 Checking SERP rank via SerpAPI untuk: "${query}"`);
 
+    const response = await axios.get("https://serpapi.com/search", {
+      params: {
+        engine: "google",
+        q: query,
+        hl: "id",
+        num: 10,
+        api_key: process.env.SERPAPI_KEY
+      }
+    });
+
+    const results = response.data.organic_results || [];
+    const cleanDomain = domain.replace(/^https?:\/\//, "").replace(/^www\./, "");
+
+    for (let i = 0; i < results.length; i++) {
+      const link = results[i].link || "";
+      if (link.includes(cleanDomain)) {
+        console.log(`✅ ${domain} ditemukan di posisi ${i + 1}`);
+        return `Posisi ${i + 1} untuk keyword: '${query}'`;
+      }
+    }
+
+    console.log(`❌ ${domain} tidak ditemukan di 10 besar`);
+    return `Tidak ditemukan di 10 besar untuk keyword: '${query}'`;
+
+  } catch (err) {
+    console.error("⚠️ SERP check failed:", err.response?.data || err.message);
+    return "Tidak dapat memeriksa peringkat (API Error)";
+  }
+}
+
+// 🧠 Keyword Finder - Bahasa Indonesia Friendly
+function extractKeywords(text) {
+  // Ambil semua kata minimal 4 huruf
+  const words = text.toLowerCase().match(/\b[a-z]{4,}\b/g) || [];
+
+  // Stopword dasar Bahasa Indonesia + Inggris umum
+  const stopwords = new Set([
+    "yang", "untuk", "dengan", "dari", "pada", "dalam", "adalah", "dan", "atau", "kami", "anda", "sudah", "tidak",
+    "akan", "bisa", "karena", "sebagai", "ini", "itu", "oleh", "juga", "agar", "dapat", "saat", "lebih", "tanpa",
+    "dengan", "dapat", "dalam", "ke", "di", "https", "www", "com", "html", "meta", "body", "head",
+    "the", "for", "this", "that", "your", "have", "from", "will", "can", "are", "was", "were", "has", "had"
+  ]);
+
+  // Filter kata yang bukan stopword
+  const filtered = words.filter(w => !stopwords.has(w));
+
+  // Hitung frekuensi kemunculan
+  const freq = {};
+  filtered.forEach(w => freq[w] = (freq[w] || 0) + 1);
+
+  // Urutkan berdasarkan frekuensi tertinggi
+  return Object.entries(freq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([word]) => word);
+}
+
+
+//
+// 🆕 Security Audit (HTTP Headers)
+//
+async function auditSecurity(url) {
+  try {
+    const resp = await axios.get(url, { maxRedirects: 10, validateStatus: null });
+    const headers = resp.headers || {};
+    // console.log("🔒 Security Headers:", headers);
+    return {
+      statusCode: resp.status,
+      hsts: !!headers["strict-transport-security"],
+      xssProtection: !!headers["x-xss-protection"],
+      contentSecurity: !!headers["content-security-policy"],
+      frameOptions: !!headers["x-frame-options"],
+      referrerPolicy: !!headers["referrer-policy"],
+      redirectCount: resp.request?._redirectable?._redirectCount || 0,
+    };
+  } catch (err) {
+    console.error("⚠️ Security audit error:", err.message);
+    return { error: err.message };
+  }
+}
 
 // 🚀 Jalankan seluruh audit
 export async function runAudit(url) {
@@ -149,10 +237,19 @@ export async function runAudit(url) {
 
   console.log("⚙️ Running Lighthouse...");
   const lhr = await runLighthouse(url);
-  // console.log(JSON.stringify(lhr.categories, null, 2));
 
   console.log("📸 Capturing screenshots...");
   const screenshots = await takeScreenshots(url, id);
+
+  console.log("🧠 Extracting keywords...");
+  const keywords = extractKeywords(html);
+
+  console.log("🛡️ Running security audit...");
+  const security = await auditSecurity(url);
+
+  // 🔍 SERP rank contoh query default
+  console.log("🔎 Checking SERP rank...");
+  const serpRank = await getSerpRank(new URL(url).hostname, onpage.title);
 
   // 🔍 Detail Performance metrics
   const perf = lhr.audits;
@@ -165,13 +262,13 @@ export async function runAudit(url) {
     cls: perf["cumulative-layout-shift"]?.displayValue || "-",
   };
 
-  // 📊 Detail semua kategori
   const performanceDetails = extractCategoryDetails(lhr, "performance");
   const accessibilityDetails = extractCategoryDetails(lhr, "accessibility");
   const bestPracticesDetails = extractCategoryDetails(lhr, "best-practices");
   const seoDetails = extractCategoryDetails(lhr, "seo");
 
   console.log("✅ Audit completed.");
+
   return {
     id,
     url,
@@ -190,5 +287,8 @@ export async function runAudit(url) {
       },
     },
     screenshots,
+    serpRank,
+    keywords,
+    security,
   };
 }
