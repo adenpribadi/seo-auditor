@@ -38,9 +38,9 @@ app.get("/audit", async (req, res) => {
     const result = await runAudit(url);
     console.log("✅ Audit success for:", url);
 
-    // konversi path lokal ke URL publik
-    const desktopWebPath = "/reports/" + path.basename(result.screenshots.desktopPath);
-    const mobileWebPath = "/reports/" + path.basename(result.screenshots.mobilePath);
+    // pastikan URL publik benar
+    const desktopWebPath = `/reports/${result.id}/desktop.jpg`;
+    const mobileWebPath = `/reports/${result.id}/mobile.jpg`;
 
     res.json({
       id: result.id,
@@ -60,6 +60,7 @@ app.get("/audit", async (req, res) => {
     res.status(500).json({ error: err.message || "Internal server error" });
   }
 });
+
 
 // 🚀 Start Server
 const PORT = process.env.PORT || 3000;

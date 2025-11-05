@@ -4,7 +4,7 @@ import lighthouse from "lighthouse";
 import chromeLauncher from "chrome-launcher";
 import puppeteer from "puppeteer";
 import { v4 as uuidv4 } from "uuid";
-import fs from "fs/promises";
+import fs from "fs";
 import path from "path";
 import xml2js from "xml2js"; // 🆕 Sitemap/SERP helper
 import "dotenv/config";
@@ -88,6 +88,9 @@ function analyzeOnPage(html) {
 
 // 📸 Ambil screenshot desktop & mobile
 async function takeScreenshots(url, id) {
+  const reportDir = path.join("reports", id);
+  if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
+
   const browser = await puppeteer.launch({
     headless: "new",
     args: [
@@ -106,7 +109,7 @@ async function takeScreenshots(url, id) {
 
   console.log("🖥️ Taking desktop screenshot...");
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  const desktopPath = path.join("reports", `${id}_desktop.jpg`);
+  const desktopPath = path.join(reportDir, "desktop.jpg");
   await page.screenshot({ path: desktopPath, fullPage: false, type: "jpeg", quality: 80 });
 
   console.log("📱 Taking mobile screenshot...");
@@ -115,12 +118,15 @@ async function takeScreenshots(url, id) {
   );
   await page.setViewport({ width: 375, height: 812, isMobile: true, deviceScaleFactor: 3 });
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  const mobilePath = path.join("reports", `${id}_mobile.jpg`);
+  const mobilePath = path.join(reportDir, "mobile.jpg");
   await page.screenshot({ path: mobilePath, fullPage: false, type: "jpeg", quality: 80 });
 
   await browser.close();
 
-  return { desktopPath, mobilePath };
+  return {
+    desktopPath,
+    mobilePath,
+  };
 }
 
 // 🧩 Ekstrak detail audit dari setiap kategori
@@ -183,10 +189,15 @@ function extractKeywords(text) {
 
   // Stopword dasar Bahasa Indonesia + Inggris umum
   const stopwords = new Set([
+    "kita", "mereka", "saya", "sebuah",
     "yang", "untuk", "dengan", "dari", "pada", "dalam", "adalah", "dan", "atau", "kami", "anda", "sudah", "tidak",
     "akan", "bisa", "karena", "sebagai", "ini", "itu", "oleh", "juga", "agar", "dapat", "saat", "lebih", "tanpa",
-    "dengan", "dapat", "dalam", "ke", "di", "https", "www", "com", "html", "meta", "body", "head",
-    "the", "for", "this", "that", "your", "have", "from", "will", "can", "are", "was", "were", "has", "had"
+    "dengan", "dalam", "ke", "di", "https", "www", "com", "html", "meta", "body", "head",
+    "the", "for", "this", "that", "your", "have", "from", "will", "can", "are", "was", "were", "has", "had",
+     // Tambahkan kata teknis HTML/CSS
+    "html","class","elementor","widget","menu","container","style","color","padding",
+    "margin","width","height","size","data","content","block","text","left","right","top","bottom"
+
   ]);
 
   // Filter kata yang bukan stopword
@@ -242,7 +253,11 @@ export async function runAudit(url) {
   const screenshots = await takeScreenshots(url, id);
 
   console.log("🧠 Extracting keywords...");
-  const keywords = extractKeywords(html);
+  const $ = cheerio.load(html);
+  // Hapus script dan style agar tidak ikut dibaca
+  $("script, style, noscript").remove();
+  const cleanText = $("body").text();
+  const keywords = extractKeywords(cleanText);
 
   console.log("🛡️ Running security audit...");
   const security = await auditSecurity(url);
